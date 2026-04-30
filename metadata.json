@@ -1,0 +1,6 @@
+{
+  "name": "MessWise: Food Waste Management",
+  "description": "A smart food waste tracking system for hostel messes with meal planning, rewards, and IoT waste logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
