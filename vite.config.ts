@@ -4,12 +4,21 @@ import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  // This ensures your assets load correctly on GitHub Pages
+  base: '/Mess-Wise/', 
+  
+  plugins: [
+    react(), 
+    tailwindcss()
+  ],
+  
   resolve: {
     alias: {
+      // This allows you to use '@/' as a shortcut for your src folder
       '@': path.resolve(__dirname, './src'),
     },
   },
+  
   server: {
     port: 3000,
     hmr: false,
