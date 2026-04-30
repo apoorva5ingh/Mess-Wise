@@ -2,41 +2,42 @@ import express from "express";
 import cors from "cors";
 
 const app = express();
-const PORT = 5000;
+
+// Use the port Render provides, or default to 5000 for local testing
+const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(cors()); // Allows your frontend at port 3000 to talk to port 5000
-app.use(express.json()); // Allows the server to read JSON data from the frontend
+app.use(cors()); // Allows your frontend to communicate with this server
+app.use(express.json()); // Essential for reading JSON from the frontend fetch
 
 // Login Route
 app.post("/api/login", (req, res) => {
   const { email, password } = req.body;
   console.log(`Login attempt for: ${email}`);
 
-  // Matching logic based on your UI hints
+  // Validation logic
   if (email === "student@mess.com" || email === "admin@mess.com") {
-    // In a real app, you'd check a password here. For now, we allow any password.
     res.status(200).json({ 
       success: true, 
       message: "Login successful",
-      user: { email, role: email.includes("admin") ? "admin" : "student" }
+      user: { 
+        email, 
+        role: email.includes("admin") ? "admin" : "student" 
+      }
     });
   } else {
     res.status(401).json({ 
       success: false, 
-      message: "Invalid email address" 
+      message: "Invalid email address. Try student@mess.com" 
     });
   }
 });
 
-// Root route so you don't get "Cannot GET /"
+// Root route for health check
 app.get("/", (req, res) => {
-  res.send("MessWise Backend is running successfully!");
+  res.send("MessWise Backend is running successfully! 🚀");
 });
 
 app.listen(PORT, () => {
-  console.log(`
-🚀 Server is flying at http://localhost:${PORT}
-👉 Login endpoint: http://localhost:${PORT}/api/login
-  `);
+  console.log(`Server running on port ${PORT}`);
 });
