@@ -5,17 +5,14 @@ import {
   AlertTriangle, 
   BarChart3, 
   Wallet, 
-  User as UserIcon,
   LogOut,
-  ChevronRight,
   UtensilsCrossed,
   LayoutDashboard
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Toaster } from '@/components/ui/sonner';
@@ -35,35 +32,42 @@ import {
   Cell
 } from 'recharts';
 
-// Mock tRPC client for demo purposes (usually we'd use @trpc/client)
-// Since we are in a single environment, we'll fetch from our Hono server
-const API_URL = 'http://localhost:3000';
+const API_URL = 'http://localhost:5000';
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
   const [view, setView] = useState('home');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(false); // FIXED: Added missing loading state
   const [stats, setStats] = useState<any>(null);
   const [adminData, setAdminData] = useState<any>(null);
+  const [email, setEmail] = useState('student@mess.com');
+  const [password, setPassword] = useState('');
 
-  // Auth logic
-  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    const email = formData.get('email') as string;
-    const password = formData.get('password') as string;
-
+    setLoading(true);
+    
     try {
-      const res = await fetch(`${API_URL}/trpc/login?batch=1&input=${encodeURIComponent(JSON.stringify({ "0": { email, password } }))}`, {
+      const response = await fetch(`${API_URL}/api/login`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
-      const userData = data[0].result.data;
-      setUser(userData);
-      localStorage.setItem('mess_user', JSON.stringify(userData));
-      toast.success(`Welcome back, ${userData.name}!`);
-    } catch (err) {
-      toast.error('Login failed. Please check your credentials.');
+
+      const data = await response.json();
+
+      if (data.success && data.user) {
+        setUser(data.user);
+        localStorage.setItem('mess_user', JSON.stringify(data.user));
+        toast.success(`Welcome back, ${data.user.name}!`);
+      } else {
+        toast.error(data.message || 'Login failed!');
+      }
+    } catch (error) {
+      console.error('Error connecting to backend:', error);
+      toast.error('Could not connect to the server.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -71,23 +75,37 @@ export default function App() {
     setUser(null);
     localStorage.removeItem('mess_user');
     setView('home');
+    toast.info('Logged out successfully.');
   };
 
   useEffect(() => {
     const saved = localStorage.getItem('mess_user');
-    if (saved) setUser(JSON.parse(saved));
+    if (saved) {
+      try {
+        setUser(JSON.parse(saved));
+      } catch {
+        localStorage.removeItem('mess_user');
+      }
+    }
   }, []);
 
-  // Fetch stats when user logged in
   useEffect(() => {
-    if (user && user.role === 'student') {
+    if (!user) return;
+    
+    if (user.role === 'student') {
       fetch(`${API_URL}/trpc/getAnalytics?batch=1&input=${encodeURIComponent(JSON.stringify({ "0": { userId: user.id } }))}`)
         .then(res => res.json())
-        .then(data => setStats(data[0].result.data));
-    } else if (user && user.role === 'admin') {
+        .then(data => {
+          if (data?.[0]?.result?.data) setStats(data[0].result.data);
+        })
+        .catch(console.error);
+    } else if (user.role === 'admin') {
       fetch(`${API_URL}/trpc/getAdminDashboard?batch=1`)
         .then(res => res.json())
-        .then(data => setAdminData(data[0].result.data));
+        .then(data => {
+          if (data?.[0]?.result?.data) setAdminData(data[0].result.data);
+        })
+        .catch(console.error);
     }
   }, [user, view]);
 
@@ -106,14 +124,33 @@ export default function App() {
             <form onSubmit={handleLogin} className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-[#3D4439] font-medium">Email Address</Label>
-                <Input id="email" name="email" type="email" placeholder="student@mess.com" required className="rounded-xl border-[#E2E6D8] focus:ring-[#7A8B74]" />
+                <Input 
+                  id="email" 
+                  type="email" 
+                  placeholder="student@mess.com" 
+                  required 
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="rounded-xl border-[#E2E6D8] focus:ring-[#7A8B74]" 
+                />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input id="password" name="password" type="password" required className="rounded-xl border-[#E2E6D8]" />
+                <Label htmlFor="password" className="text-[#3D4439] font-medium">Password</Label>
+                <Input 
+                  id="password" 
+                  type="password" 
+                  required 
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="rounded-xl border-[#E2E6D8]" 
+                />
               </div>
-              <Button type="submit" className="w-full bg-[#7A8B74] hover:bg-[#687762] text-white rounded-xl py-6 text-lg font-bold">
-                Enter Dashboard
+              <Button 
+                type="submit" 
+                disabled={loading}
+                className="w-full bg-[#7A8B74] hover:bg-[#687762] text-white rounded-xl py-6 text-lg font-bold disabled:opacity-50"
+              >
+                {loading ? 'Signing in...' : 'Enter Dashboard'}
               </Button>
               <div className="text-center text-sm text-[#A6937C]">
                 <p>Default: student@mess.com / any password</p>
@@ -125,6 +162,8 @@ export default function App() {
       </div>
     );
   }
+
+  const displayName = user.name?.includes(' ') ? user.name.split(' ')[1] : user.name;
 
   return (
     <div className="flex h-screen bg-[#F7F8F3] text-[#3D4439] selection:bg-[#7A8B74]/20">
@@ -160,7 +199,7 @@ export default function App() {
               <Wallet className="w-4 h-4 text-[#D9826A]" />
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-black text-[#D9826A]">₹{user.walletBalance.toFixed(2)}</span>
+              <span className="text-2xl font-black text-[#D9826A]">₹{(user.walletBalance ?? 0).toFixed(2)}</span>
             </div>
             <p className="text-[10px] text-[#A6937C] mt-1 font-medium italic">Available for mess store and canteen</p>
           </Card>
@@ -182,7 +221,7 @@ export default function App() {
         <header className="flex justify-between items-center mb-10">
           <div>
             <h2 className="text-3xl font-black tracking-tight mb-1">
-              {view === 'home' ? `Hello, ${user.name.split(' ')[1]}! 👋` : view.charAt(0).toUpperCase() + view.slice(1)}
+              {view === 'home' ? `Hello, ${displayName || 'Student'}! 👋` : view.charAt(0).toUpperCase() + view.slice(1)}
             </h2>
             <p className="text-[#A6937C] font-medium">
               {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
@@ -191,7 +230,7 @@ export default function App() {
           <div className="flex gap-4">
             <div className="bg-white border border-[#E2E6D8] px-4 py-2 rounded-2xl flex items-center gap-3 shadow-sm">
               <div className="w-8 h-8 rounded-lg bg-[#E89F71] flex items-center justify-center text-white font-bold">
-                {user.points}
+                {user.points ?? 0}
               </div>
               <span className="text-xs font-bold text-[#8C7B65] uppercase tracking-tighter">Points Earned</span>
             </div>
@@ -390,7 +429,8 @@ function HomeView({ user, stats }: any) {
                 <p className="text-xs font-black text-[#8C7B65] uppercase tracking-widest">Efficiency Score</p>
                 <span className="text-xs font-black text-[#7A8B74]">82%</span>
               </div>
-              <Progress value={82} className="h-3 bg-[#F0F2EA]" indicatorClassName="bg-[#7A8B74]" />
+              {/* FIXED: Removed invalid indicatorClassName prop */}
+              <Progress value={82} className="h-3 bg-[#F0F2EA]" />
             </div>
             
             <p className="text-[10px] text-[#A6937C] font-medium leading-relaxed bg-[#FDFBF7] p-4 rounded-2xl border border-[#F2D0A4]/20">
@@ -400,7 +440,7 @@ function HomeView({ user, stats }: any) {
             <div className="grid grid-cols-2 gap-4">
               <div className="bg-[#F0F2EA] p-4 rounded-[24px] text-center group cursor-help transition-transform hover:scale-105">
                 <p className="text-3xl font-black text-[#5A6954]">{stats?.totalPoints || 0}</p>
-                <p className="text-[9px] text-[#7A8B74] uppercase font-black">All-Time Points</p>
+                <p className="text-[9px] text-[#7A8B7C] uppercase font-black">All-Time Points</p>
               </div>
               <div className="bg-[#FBE9E4] p-4 rounded-[24px] text-center group transition-transform hover:scale-105">
                 <p className="text-3xl font-black text-[#D9826A]">2</p>
@@ -454,7 +494,8 @@ function RewardsView({ user }: any) {
                 <span>Next Tier: Earth Guardian</span>
                 <span>850 / 1000</span>
               </div>
-              <Progress value={85} className="h-3 bg-white/50" indicatorClassName="bg-[#7A8B74]" />
+              {/* FIXED: Removed invalid indicatorClassName prop */}
+              <Progress value={85} className="h-3 bg-white/50" />
             </div>
           </div>
           <div className="bg-white rounded-[32px] p-6 shadow-sm">
@@ -638,7 +679,7 @@ function AdminView({ adminData }: any) {
         <Card className="col-span-8 bg-white border-[#E2E6D8] rounded-[48px] p-8">
           <CardTitle className="text-xl font-black mb-6">Recent Responses (Real-time)</CardTitle>
           <div className="space-y-2">
-            {adminData?.recentActivity.map((act: any) => (
+            {adminData?.recentActivity?.map((act: any) => (
               <div key={act.id} className="flex items-center justify-between p-4 bg-[#F7F8F3] rounded-2xl">
                 <div className="flex items-center gap-3">
                   <Badge className="bg-[#7A8B74]">{act.mealType}</Badge>
@@ -646,7 +687,7 @@ function AdminView({ adminData }: any) {
                 </div>
                 <span className="text-[10px] font-bold text-[#A6937C]">{new Date(act.timestamp).toLocaleTimeString()}</span>
               </div>
-            ))}
+            )) || <p className="text-sm text-[#A6937C]">No recent activity.</p>}
           </div>
         </Card>
         
